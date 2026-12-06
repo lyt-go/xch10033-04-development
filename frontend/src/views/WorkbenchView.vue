@@ -7,7 +7,7 @@
       </div>
       <div class="page-actions">
         <button class="btn primary" data-testid="open-create" type="button" @click="openCreate">
-          登记{{ meta.entity }}
+          {{ meta.key === 'detect_conclusion' ? '签发' + meta.entity : meta.key === 'recheck_case' ? '领取' + meta.entity : '登记' + meta.entity }}
         </button>
         <button class="btn" data-testid="export" type="button" @click="exportRows">
           导出{{ meta.name }}清单
@@ -47,7 +47,7 @@
       </thead>
       <tbody>
         <tr v-for="row in rows" :key="String(row.id)" :data-testid="`row-${row.id}`" :data-status="String(row.status)">
-          <td v-for="column in meta.fields" :key="column">{{ row[column] ?? '—' }}</td>
+          <td v-for="column in meta.fields" :key="column">{{ formatCell(row[column]) }}</td>
           <td>{{ row.status }}</td>
           <td class="row-actions">
             <button
@@ -56,6 +56,7 @@
               class="link"
               type="button"
               :data-testid="`action-${row.id}-${action}`"
+              :disabled="!actionAvailable(action, row)"
               @click="runAction(action, row)"
             >
               {{ action }}
@@ -146,8 +147,37 @@ async function exportRows() {
 
 function openCreate() {
   createValues.value = Object.fromEntries(meta.fields.map((field) => [field, '']))
+  if (meta.key === 'detect_conclusion') {
+    // 签发结论必须落到具体报告与读数上，预填样例便于核对后签发
+    Object.assign(createValues.value, {
+      报告id: '1',
+      检出值: '35.2 mg/kg',
+      标准限值: '20 mg/kg',
+    })
+  }
   errorMessage.value = ''
   showCreate.value = true
+}
+
+function formatCell(value: unknown): string {
+  if (value === null || value === undefined || value === '') return '—'
+  if (Array.isArray(value)) return value.join('、')
+  if (typeof value === 'boolean') return value ? '是' : '否'
+  return String(value)
+}
+
+function actionAvailable(action: string, row: EntryRow): boolean {
+  if (meta.key === 'detect_conclusion') {
+    if (action === '重新签发') return true
+    if (action === '生成更正') return Boolean(row['更正说明'])
+  }
+  if (meta.key === 'recheck_case') {
+    if (action === '提交复评') return row.status === '待复评'
+    if (action === '确认结案' || action === '转待补验') return row.status === '待复评' || row.status === '复评中'
+    if (action === '领取保留样') return row.status === '待补验' && Boolean(row['可领保留样'])
+    if (action === '回到原审批') return row.status === '已结案'
+  }
+  return true
 }
 
 async function submitCreate() {

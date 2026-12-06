@@ -64,6 +64,9 @@ class BaseModuleService:
         rows.append(entry)
         return entry, []
 
+    def describe_create_issues(self, issues: list[str]) -> str:
+        return f"缺少必填字段：{'、'.join(issues)}"
+
     def run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
         with store.edit(self.MODULE):
             return self._run_action(entry_id, action)

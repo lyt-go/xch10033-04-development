@@ -63,6 +63,8 @@ def cross_link_dashboard():
     all_summaries = store.rows("data_summary")
     all_qcs = store.rows("quality_control")
     all_trainings = store.rows("training_record")
+    all_conclusions = store.rows("detect_conclusion")
+    all_rechecks = store.rows("recheck_case")
 
     return {
         "chains": {
@@ -77,7 +79,10 @@ def cross_link_dashboard():
                 "total_risks": len(all_risks),
                 "detected_plots": sum(1 for p in all_plots if p.get("status") == "已详查"),
                 "high_risk_plots": sum(1 for r in all_risks if r.get("风险等级") == "高风险"),
-                "abnormal_detects": sum(1 for d in all_detects if d.get("判定结论") == "超标"),
+                "abnormal_detects": sum(1 for c in all_conclusions if c.get("当前有效") and c.get("判定结论") == "超标"),
+                "issued_conclusions": sum(1 for c in all_conclusions if c.get("当前有效")),
+                "pending_rechecks": sum(1 for r in all_rechecks if r.get("status") == "待复评"),
+                "retest_rechecks": sum(1 for r in all_rechecks if r.get("status") == "待补验"),
             },
             "remedy_chain": {
                 "name": "修复链路",
@@ -124,11 +129,11 @@ def cross_link_dashboard():
             },
         },
         "overall": {
-            "total_modules": 18, "plot_count": len(all_plots),
+            "total_modules": len(store.module_names()), "plot_count": len(all_plots),
             "high_risk_total": sum(1 for r in all_risks if r.get("风险等级") == "高风险"),
             "medium_risk_total": sum(1 for r in all_risks if r.get("风险等级") == "中风险"),
             "samples_total": len(all_samples), "detects_total": len(all_detects),
-            "abnormal_total": sum(1 for d in all_detects if d.get("判定结论") == "超标"),
+            "abnormal_total": sum(1 for c in all_conclusions if c.get("当前有效") and c.get("判定结论") == "超标"),
             "plans_total": len(all_plans), "in_progress_total": sum(1 for p in all_plans if p.get("status") == "实施中"),
             "wells_total": len(all_wells), "gw_exceed_total": sum(1 for g in all_gw_tests if g.get("判定结论") == "超标"),
             "qc_failed_total": sum(1 for q in all_qcs if q.get("status") == "不合格"),
@@ -153,6 +158,8 @@ def cross_link_by_plot(plot_number: str = Query(..., description="地块编号�
         result["chains"]["detect_result"] = detect_results
         risk_grades = _find_by_field("risk_grade", "关联地块", plot_number)
         result["chains"]["risk_grade"] = risk_grades
+        result["chains"]["detect_conclusion"] = _find_by_field("detect_conclusion", "关联地块", plot_number)
+        result["chains"]["recheck_case"] = _find_by_field("recheck_case", "关联地块", plot_number)
 
         remedy_plans = _find_by_field("remedy_plan", "关联地块", plot_number)
         result["chains"]["remedy_plan"] = remedy_plans
@@ -205,6 +212,7 @@ def cross_link_by_sample(sample_number: str = Query(..., description="样品编�
         result["chains"]["plot_register"] = [p for pn in plot_numbers for p in _find_by_field("plot_register", "地块编号", pn)]
     detects = _find_by_field("detect_result", "样品编号", sample_number)
     result["chains"]["detect_result"] = detects
+    result["chains"]["detect_conclusion"] = _find_by_field("detect_conclusion", "样品编号", sample_number)
     result["summary"] = {
         "sample_number": sample_number, "total_dispatches": len(dispatches),
         "total_detects": len(detects), "abnormal_detects": sum(1 for d in detects if d.get("判定结论") == "超标"),

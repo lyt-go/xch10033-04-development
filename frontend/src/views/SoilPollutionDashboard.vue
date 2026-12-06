@@ -62,13 +62,33 @@
               <span class="chain-label">检测记录</span>
               <strong>{{ chain('survey_chain').total_detects }}</strong>
             </div>
+            <div class="chain-stat success">
+              <span class="chain-label">有效签发结论</span>
+              <strong>{{ chain('survey_chain').issued_conclusions ?? 0 }}</strong>
+            </div>
             <div class="chain-stat danger">
-              <span class="chain-label">超标检出</span>
+              <span class="chain-label">当前结论超标</span>
               <strong>{{ chain('survey_chain').abnormal_detects }}</strong>
             </div>
             <div class="chain-stat danger">
               <span class="chain-label">高风险地块</span>
               <strong>{{ chain('survey_chain').high_risk_plots }}</strong>
+            </div>
+          </div>
+        </section>
+
+        <!-- 复评核销 -->
+        <section class="chain-card">
+          <h3 class="chain-title survey">复评核销</h3>
+          <p class="chain-desc">签发检测结论 → 风险分级确认污染事项 → 原复评号核销 → 保留样领取</p>
+          <div class="chain-stats">
+            <div class="chain-stat warn">
+              <span class="chain-label">待复评</span>
+              <strong>{{ chain('survey_chain').pending_rechecks ?? 0 }}</strong>
+            </div>
+            <div class="chain-stat danger">
+              <span class="chain-label">待补验</span>
+              <strong>{{ chain('survey_chain').retest_rechecks ?? 0 }}</strong>
             </div>
           </div>
         </section>

@@ -9,12 +9,38 @@ import sqlite3
 
 from app.seed import SEED_ROWS
 
+# 内部台账随示例数据一起持久化，但不作为对外业务模块出现在概览和健康检查里。
+INTERNAL_LEDGERS = {
+    "entrust", "sample_custody", "analysis_method", "retained_sample", "recheck_case",
+}
+
+
+class Transaction:
+    """One SQLite write transaction with lazily loaded module snapshots.
+
+    Business operations sometimes have to validate and update several modules
+    atomically (for example issuing a conclusion and marking the source report).
+    The active transaction keeps those snapshots in one mapping so they are
+    committed together or not at all.
+    """
+
+    def __init__(self, db: sqlite3.Connection, modules: tuple[str, ...] = ()):
+        self.db = db
+        self.records: dict[str, list[dict]] = {
+            module: Store.read(db, module) for module in modules
+        }
+
+    def records_for(self, module: str) -> list[dict]:
+        if module not in self.records:
+            self.records[module] = Store.read(self.db, module)
+        return self.records[module]
+
 
 class Store:
     def __init__(self):
         self.path = Path(os.environ.get("WORKBENCH_DB", "runtime/workbench.sqlite3"))
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.active = ContextVar("workbench_transaction", default=None)
+        self.active = ContextVar[Transaction | None]("workbench_transaction", default=None)
         with closing(self.connect()) as db, db:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS modules (name TEXT PRIMARY KEY, records TEXT NOT NULL)"
@@ -32,16 +58,22 @@ class Store:
 
     @contextmanager
     def edit(self, module):
+        with self.edit_many(module):
+            yield
+
+    @contextmanager
+    def edit_many(self, *modules):
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            records = self.read(db, module)
-            token = self.active.set((db, module, records))
+            transaction = Transaction(db, modules)
+            token = self.active.set(transaction)
             try:
-                yield
-                db.execute(
-                    "UPDATE modules SET records=? WHERE name=?",
-                    (json.dumps(records, ensure_ascii=False), module),
-                )
+                yield transaction
+                for module, records in transaction.records.items():
+                    db.execute(
+                        "UPDATE modules SET records=? WHERE name=?",
+                        (json.dumps(records, ensure_ascii=False), module),
+                    )
             finally:
                 self.active.reset(token)
 
@@ -53,13 +85,12 @@ class Store:
         return json.loads(row[0]) if row else []
 
     def module_names(self):
-        return sorted(SEED_ROWS)
+        return sorted(name for name in SEED_ROWS if name not in INTERNAL_LEDGERS)
 
     def rows(self, module):
-        active = self.active.get()
-        if active:
-            db, current, records = active
-            return records if module == current else self.read(db, module)
+        transaction = self.active.get()
+        if transaction:
+            return transaction.records_for(module)
         with closing(self.connect()) as db:
             return self.read(db, module)
 
@@ -72,6 +103,8 @@ class Store:
             for key, encoded in db.execute(
                 "SELECT name, records FROM modules ORDER BY name"
             ):
+                if key in INTERNAL_LEDGERS:
+                    continue
                 rows = json.loads(encoded)
                 modules.append(
                     dict(

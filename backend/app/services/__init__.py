@@ -20,6 +20,8 @@ from app.services.public_disclose import PublicDiscloseService
 from app.services.data_summary import DataSummaryService
 from app.services.quality_control import QualityControlService
 from app.services.training_record import TrainingRecordService
+from app.services.detect_conclusion import DetectConclusionService
+from app.services.recheck_case import RecheckCaseService
 
 SERVICES: dict[str, BaseModuleService] = {
     "plot_register": PlotRegisterService(),
@@ -40,6 +42,8 @@ SERVICES: dict[str, BaseModuleService] = {
     "data_summary": DataSummaryService(),
     "quality_control": QualityControlService(),
     "training_record": TrainingRecordService(),
+    "detect_conclusion": DetectConclusionService(),
+    "recheck_case": RecheckCaseService(),
 }
 
 
